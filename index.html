@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mein Gewicht</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Gewicht">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.39.0/lib/msal-browser.min.js"></script>
+<style>
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --fg:#17202a; --muted:#5d6b78; --line:#d5dbe1;
+  --accent:#1f5fa8; --accent-fg:#ffffff; --plus:#1d7a46; --minus:#b3261e; --chip:#e3e8ee; --goal:#c27a00;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f141a; --surface:#18202a; --fg:#e7ecf1; --muted:#93a1ae; --line:#2a3542;
+  --accent:#5b9be0; --accent-fg:#0b1118; --plus:#4cc283; --minus:#ff7a70; --chip:#232d39; --goal:#f0b44c; color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);margin:0}
+body{color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.45;overflow-x:clip;
+  padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(40px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lbl{font-size:13px;color:var(--muted);font-weight:500}
+.pos{color:var(--plus)} .neg{color:var(--minus)}
+
+.head{padding:16px 4px 0;display:flex;flex-direction:column;gap:2px}
+.head .big{font-size:56px;font-weight:600;line-height:1.05;letter-spacing:-.02em}
+.head .big small{font-size:24px;font-weight:500;color:var(--muted);margin-left:6px}
+.head .sub{color:var(--muted);font-size:14px}
+.sync{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:4px}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block;flex:none}
+.sync.ok i{background:var(--plus)} .sync.err i{background:var(--minus)} .sync.busy i{background:var(--goal)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi b{display:block;font-family:var(--mono);font-size:clamp(14px,4.2vw,18px);font-weight:600;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--muted)}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;gap:10px;align-items:center}
+input,button,textarea{font:inherit;color:inherit}
+input[type=date],input[type=text],textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:17px}
+textarea{font-family:var(--mono);font-size:15px;min-height:110px}
+input:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dayname{color:var(--muted);font-size:14px;white-space:nowrap}
+
+.stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+.stepper button{background:var(--chip);border:0;border-radius:10px;font-size:26px;font-weight:500;cursor:pointer;min-height:56px}
+.stepper input{text-align:center;font-family:var(--mono);font-size:30px;font-weight:600;padding:8px 4px}
+.diffline{text-align:center;font-size:14px;color:var(--muted)}
+
+.save{background:var(--accent);color:var(--accent-fg);border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:600;cursor:pointer}
+.save.sec{background:var(--chip);color:var(--fg)}
+.save:disabled{opacity:.5}
+.status{font-size:14px;color:var(--muted);min-height:1.2em;text-align:center}
+
+.charthead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border:1px solid transparent;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer;min-height:36px}
+.chip.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+#chart{width:100%;height:240px;display:block;touch-action:pan-y}
+#chart text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tip{font-size:14px;min-height:1.3em;text-align:center}
+
+.list{display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 2px;border:0;border-top:1px solid var(--line);cursor:pointer;background:none;text-align:left;width:100%}
+.item:first-child{border-top:0}
+.item .d{font-weight:500}
+.item .n{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .k{font-weight:600}
+.item .x{min-width:62px;text-align:right;font-size:14px}
+.empty{color:var(--muted);font-size:14px;padding:6px 2px}
+
+details summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}
+details .card{margin-top:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:6px}
+.link{background:none;border:0;color:var(--minus);font-size:14px;cursor:pointer;padding:4px 0}
+.hint{font-size:13px;color:var(--muted)}
+code{font-family:var(--mono);font-size:13px;word-break:break-all;background:var(--bg);padding:2px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="head" aria-live="polite">
+    <span class="lbl">Aktuelles Gewicht</span>
+    <span id="cur" class="big num">–</span>
+    <span id="curSub" class="sub">Lade Daten …</span>
+    <span id="sync" class="sync"><i></i><span id="syncTxt">OneDrive nicht verbunden</span></span>
+    <div class="kpis">
+      <div class="kpi"><b id="kTotal" class="num">–</b><span>seit Start</span></div>
+      <div class="kpi"><b id="kWeek" class="num">–</b><span>in 7 Tagen</span></div>
+      <div class="kpi"><b id="kGoal" class="num">–</b><span id="kGoalL">bis Ziel</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Verlauf">
+    <div class="charthead">
+      <span class="lbl">Verlauf</span>
+      <div class="chips" role="group" aria-label="Zeitraum">
+        <button class="chip" type="button" data-r="14">14 T</button>
+        <button class="chip on" type="button" data-r="30">30 T</button>
+        <button class="chip" type="button" data-r="90">90 T</button>
+        <button class="chip" type="button" data-r="0">Alles</button>
+      </div>
+    </div>
+    <svg id="chart" role="img" aria-label="Gewichtsverlauf als Kurve"></svg>
+    <div id="tip" class="tip"></div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>Messwerte</span>
+      <span><i style="background:var(--muted);opacity:.7"></i>7 Tage Schnitt</span>
+      <span><i style="background:var(--goal)"></i>Ziele</span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Gewicht eintragen">
+    <div class="row">
+      <input id="date" type="date" aria-label="Datum">
+      <span id="dayname" class="dayname"></span>
+    </div>
+    <div>
+      <div class="lbl" style="margin-bottom:8px">Gewicht in kg</div>
+      <div class="stepper">
+        <button id="minus" type="button" aria-label="0,1 kg weniger">−</button>
+        <input id="kg" type="text" inputmode="decimal" aria-label="Gewicht in kg, z. B. 98,4">
+        <button id="plus" type="button" aria-label="0,1 kg mehr">+</button>
+      </div>
+      <div id="diffline" class="diffline" style="margin-top:8px"></div>
+    </div>
+    <input id="note" type="text" placeholder="Notiz (optional)" aria-label="Notiz">
+    <button id="save" class="save" type="button">Speichern</button>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section class="card" aria-label="Letzte Einträge">
+    <span class="lbl">Letzte Einträge</span>
+    <div id="list" class="list"></div>
+  </section>
+
+  <details id="connBox">
+    <summary>OneDrive Verbindung</summary>
+    <div class="card">
+      <div class="field"><label class="lbl" for="cId">Anwendungs‑ID (Client‑ID) aus dem Azure‑Portal</label><input id="cId" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="field"><label class="lbl" for="cTen">Verzeichnis‑ID (Tenant‑ID), nur falls beim Stundenkonto eingetragen</label><input id="cTen" type="text" placeholder="leer lassen = common" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <span class="hint">Umleitungs‑URI für das Azure‑Portal: <code id="redir"></code></span>
+      <button id="login" class="save" type="button">Bei Microsoft anmelden</button>
+      <button id="syncNow" class="save sec" type="button" hidden>Jetzt abgleichen</button>
+      <button id="logout" class="link" type="button" hidden>Abmelden</button>
+      <span class="hint">Die Daten liegen in deinem OneDrive im App‑Ordner deiner Azure‑Registrierung (z. B. Apps › Stundenkonto) als <code>gewicht.json</code>.</span>
+    </div>
+  </details>
+
+  <details>
+    <summary>Einstellungen: Start und Ziele</summary>
+    <div class="card">
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="sKg">Startgewicht kg</label><input id="sKg" type="text" inputmode="decimal"></div>
+        <div class="field"><label class="lbl" for="sDate">Startdatum</label><input id="sDate" type="date"></div>
+        <div class="field"><label class="lbl" for="mKg">Zwischenziel kg</label><input id="mKg" type="text" inputmode="decimal"></div>
+        <div class="field"><label class="lbl" for="mDate">Zwischenziel bis</label><input id="mDate" type="date"></div>
+        <div class="field"><label class="lbl" for="gKg">Zielgewicht kg</label><input id="gKg" type="text" inputmode="decimal"></div>
+        <div class="field"><label class="lbl" for="gDate">Ziel bis</label><input id="gDate" type="date"></div>
+      </div>
+      <button id="saveSet" class="save" type="button">Einstellungen speichern</button>
+    </div>
+  </details>
+
+  <details>
+    <summary>Werte übernehmen oder kopieren</summary>
+    <div class="card">
+      <label class="lbl" for="imp">Eine Zeile je Tag: Datum und Gewicht</label>
+      <textarea id="imp" placeholder="13.08.2026 118,5&#10;14.08.2026 118,1"></textarea>
+      <span class="hint">Datum als TT.MM.JJJJ oder JJJJ-MM-TT, dahinter das Gewicht. Trennzeichen egal. Vorhandene Tage werden überschrieben.</span>
+      <button id="doImp" class="save" type="button">Übernehmen</button>
+      <button id="doExp" class="save sec" type="button">Alle Werte kopieren</button>
+      <div id="impStatus" class="status"></div>
+    </div>
+  </details>
+</div>
+
+<script>
+{
+const WD=["So","Mo","Di","Mi","Do","Fr","Sa"];
+const $=id=>document.getElementById(id);
+const DEF={start:118.5,startDate:"2026-08-13",mid:99.99,midDate:"2026-12-31",goal:90,goalDate:"2027-08-31",t:0};
+let entries={};
+let set={...DEF};
+let range=30;
+
+function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function todayISO(){return iso(new Date())}
+function pd(s){const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)}
+function dayN(s){return Math.round(Date.UTC(...s.split("-").map((v,i)=>i===1?v-1:+v))/864e5)}
+function parseKg(t){t=String(t).trim().replace(/\s*kg$/i,"").replace(",",".");const v=parseFloat(t);return isNaN(v)?NaN:v}
+function fk(v,d=1){return v.toFixed(d).replace(".",",")}
+function fs(v){const s=v<-0.04?"−":v>0.04?"+":"±";return s+fk(Math.abs(v))+" kg"}
+function cls(v){return v<-0.04?"pos":v>0.04?"neg":""}
+function longDate(s){const d=pd(s);return WD[d.getDay()]+", "+d.getDate()+"."+(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2)}
+function keys(){return Object.keys(entries).sort()}
+function prevOf(s){const k=keys().filter(x=>x<s);return k.length?entries[k[k.length-1]]:null}
+function avg7(s){const n=dayN(s);const v=keys().filter(k=>{const m=dayN(k);return m<=n&&m>n-7}).map(k=>entries[k].kg);return v.reduce((a,b)=>a+b,0)/v.length}
+
+/* ---------- Kopf ---------- */
+function renderHead(){
+  const k=keys();
+  if(!k.length){
+    $("cur").textContent="–";
+    $("curSub").textContent="Noch keine Einträge. Trag dein Gewicht von heute ein.";
+    ["kTotal","kWeek","kGoal"].forEach(i=>{$(i).textContent="–";$(i).className="num"});
+    return;
+  }
+  const last=k[k.length-1], lv=entries[last].kg;
+  $("cur").textContent=fk(lv);
+  const sm=document.createElement("small");sm.textContent="kg";$("cur").append(sm);
+  $("curSub").textContent=(last===todayISO()?"Heute":"Zuletzt "+longDate(last))+" · "+k.length+" Tage erfasst";
+  const tot=lv-set.start; $("kTotal").textContent=fs(tot); $("kTotal").className="num "+cls(tot);
+  const n=dayN(last); const old=k.filter(x=>dayN(x)<=n-7);
+  if(old.length){const w=lv-entries[old[old.length-1]].kg;$("kWeek").textContent=fs(w);$("kWeek").className="num "+cls(w)}
+  else{$("kWeek").textContent="–";$("kWeek").className="num"}
+  let tgt=set.goal, lab="bis Ziel "+fk(set.goal,set.goal%1?1:0);
+  if(set.mid&&lv>set.mid&&set.midDate>=todayISO()){tgt=set.mid;lab="bis Zwischenziel"}
+  const r=lv-tgt;
+  $("kGoalL").textContent=lab;
+  $("kGoal").textContent=r>0?fk(r)+" kg":"erreicht";
+  $("kGoal").className="num "+(r>0?"":"pos");
+}
+
+/* ---------- Grafik ---------- */
+const NS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e}
+let pts=[];
+function draw(){
+  const svg=$("chart"); svg.textContent="";
+  const W=svg.clientWidth||320, H=svg.clientHeight||240;
+  const all=keys();
+  if(!all.length){const t=el("text",{x:W/2,y:H/2,"text-anchor":"middle"});t.textContent="Hier erscheint deine Kurve";svg.append(t);pts=[];return}
+  const lastN=dayN(all[all.length-1]);
+  const ks=range?all.filter(k=>dayN(k)>lastN-range):all;
+  const x0=range?lastN-range+1:dayN(ks[0]), x1=Math.max(lastN,x0+1);
+  const vals=ks.map(k=>entries[k].kg);
+  let lo=Math.min(...vals), hi=Math.max(...vals);
+  const goals=[];
+  if(set.mid) goals.push({v:set.mid,t:"Zwischenziel "+fk(set.mid,2)});
+  if(set.goal) goals.push({v:set.goal,t:"Ziel "+fk(set.goal,set.goal%1?1:0)});
+  goals.forEach(g=>{if(g.v>=lo-6&&g.v<=hi+6){lo=Math.min(lo,g.v);hi=Math.max(hi,g.v)}});
+  const pad=Math.max(0.5,(hi-lo)*0.1); lo-=pad; hi+=pad;
+  const L=40,R=10,T=10,B=24;
+  const X=n=>L+(n-x0)/(x1-x0)*(W-L-R);
+  const Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const span=hi-lo, step=span>20?5:span>8?2:span>3?1:0.5;
+  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){
+    svg.append(el("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"var(--line)","stroke-width":1}));
+    const t=el("text",{x:L-6,y:Y(v)+4,"text-anchor":"end"});t.textContent=fk(v,step<1?1:0);svg.append(t);
+  }
+  const xl=[x0,Math.round((x0+x1)/2),x1];
+  xl.forEach((n,i)=>{const d=new Date(n*864e5);
+    const t=el("text",{x:X(n),y:H-6,"text-anchor":i===0?"start":i===2?"end":"middle"});t.textContent=d.getUTCDate()+"."+(d.getUTCMonth()+1)+".";svg.append(t)});
+  goals.forEach(g=>{if(g.v<lo||g.v>hi)return;
+    svg.append(el("line",{x1:L,x2:W-R,y1:Y(g.v),y2:Y(g.v),stroke:"var(--goal)","stroke-width":1.5,"stroke-dasharray":"5 4"}));
+    const t=el("text",{x:W-R-2,y:Y(g.v)-5,"text-anchor":"end",style:"fill:var(--goal)"});t.textContent=g.t;svg.append(t)});
+  if(ks.length>2){
+    const d=ks.map((k,i)=>(i?"L":"M")+X(dayN(k)).toFixed(1)+" "+Y(avg7(k)).toFixed(1)).join(" ");
+    svg.append(el("path",{d,fill:"none",stroke:"var(--muted)","stroke-width":2,"stroke-opacity":.55,"stroke-linejoin":"round"}));
+  }
+  const d=ks.map((k,i)=>(i?"L":"M")+X(dayN(k)).toFixed(1)+" "+Y(entries[k].kg).toFixed(1)).join(" ");
+  svg.append(el("path",{d,fill:"none",stroke:"var(--accent)","stroke-width":1.5,"stroke-opacity":.6}));
+  pts=ks.map(k=>({k,x:X(dayN(k)),y:Y(entries[k].kg)}));
+  const r=ks.length>60?2.5:3.5;
+  pts.forEach(p=>svg.append(el("circle",{cx:p.x,cy:p.y,r,fill:"var(--accent)",stroke:"var(--surface)","stroke-width":1.5})));
+  svg.append(el("circle",{id:"hl",r:6,fill:"none",stroke:"var(--accent)","stroke-width":2,visibility:"hidden"}));
+}
+function pick(ev){
+  if(!pts.length)return;
+  const b=$("chart").getBoundingClientRect(); const x=ev.clientX-b.left;
+  let best=pts[0];pts.forEach(p=>{if(Math.abs(p.x-x)<Math.abs(best.x-x))best=p});
+  const hl=document.getElementById("hl"); hl.setAttribute("cx",best.x);hl.setAttribute("cy",best.y);hl.setAttribute("visibility","visible");
+  const e=entries[best.k], pr=prevOf(best.k);
+  $("tip").textContent=longDate(best.k)+": "+fk(e.kg)+" kg"+(pr?" ("+fs(e.kg-pr.kg)+")":"")+(e.note?" · "+e.note:"");
+}
+$("chart").addEventListener("pointerdown",pick);
+$("chart").addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="mouse")pick(e)});
+new ResizeObserver(draw).observe($("chart"));
+document.querySelectorAll("[data-r]").forEach(c=>c.addEventListener("click",()=>{
+  range=+c.dataset.r; document.querySelectorAll("[data-r]").forEach(x=>x.classList.toggle("on",x===c)); $("tip").textContent=""; draw();
+  try{localStorage.setItem("gewicht-range",range)}catch(e){}
+}));
+try{const r=localStorage.getItem("gewicht-range");if(r!==null){range=+r;document.querySelectorAll("[data-r]").forEach(x=>x.classList.toggle("on",+x.dataset.r===range))}}catch(e){}
+
+/* ---------- Liste ---------- */
+function renderList(){
+  const list=$("list"); list.textContent="";
+  const k=keys().reverse().slice(0,30);
+  if(!k.length){const p=document.createElement("div");p.className="empty";p.textContent="Hier erscheinen deine Tage mit der Veränderung zum Vortag.";list.append(p);return}
+  k.forEach(s=>{
+    const e=entries[s], pr=prevOf(s);
+    const b=document.createElement("button");b.type="button";b.className="item";
+    const left=document.createElement("span");
+    const dd=document.createElement("span");dd.className="d";dd.textContent=longDate(s);
+    const n=document.createElement("span");n.className="n";n.textContent=e.note||"";
+    left.append(dd,n);
+    const kg=document.createElement("span");kg.className="k num";kg.textContent=fk(e.kg)+" kg";
+    const x=document.createElement("span");
+    if(pr){const v=e.kg-pr.kg;x.className="x num "+cls(v);x.textContent=fs(v).replace(" kg","")}else{x.className="x num";x.textContent="Start"}
+    b.append(left,kg,x);
+    b.addEventListener("click",()=>{$("date").value=s;loadDay();window.scrollTo({top:$("date").getBoundingClientRect().top+scrollY-80,behavior:"smooth"})});
+    list.append(b);
+  });
+}
+function render(){renderHead();draw();renderList();updateDiff()}
+
+/* ---------- Eingabe ---------- */
+function updateDiff(){
+  const s=$("date").value; if(!s)return;
+  $("dayname").textContent=WD[pd(s).getDay()]+(s===todayISO()?" · heute":"");
+  const v=parseKg($("kg").value), pr=prevOf(s);
+  if(isNaN(v)){$("diffline").textContent="Bitte Gewicht eingeben, z. B. 98,4";$("diffline").className="diffline"}
+  else if(pr){$("diffline").textContent="Zum vorherigen Eintrag: "+fs(v-pr.kg);$("diffline").className="diffline "+cls(v-pr.kg)}
+  else{$("diffline").textContent="Erster Eintrag";$("diffline").className="diffline"}
+  $("save").textContent=entries[s]?"Eintrag ändern":"Speichern";
+  const del=$("delBtn");if(del)del.remove();
+  if(entries[s]){const b=document.createElement("button");b.id="delBtn";b.type="button";b.className="link";b.textContent="Eintrag für diesen Tag löschen";b.addEventListener("click",deleteDay);$("status").before(b)}
+}
+function loadDay(){
+  const s=$("date").value,e=entries[s];
+  if(e){$("kg").value=fk(e.kg);$("note").value=e.note||""}
+  else{const pr=prevOf(s);$("kg").value=pr?fk(pr.kg):(set.start?fk(set.start):"");$("note").value=""}
+  $("status").textContent="";updateDiff();
+}
+function saveDay(){
+  const s=$("date").value,v=parseKg($("kg").value);
+  if(!s||isNaN(v)||v<30||v>300){$("status").textContent="Bitte ein gültiges Gewicht eingeben.";return}
+  const obj={date:s,kg:Math.round(v*10)/10,note:$("note").value.trim().slice(0,120)};
+  putEntry(obj);
+  $("status").textContent="Gespeichert: "+longDate(s)+" "+fk(obj.kg)+" kg";
+  render();
+}
+function deleteDay(){
+  const s=$("date").value;
+  data.entries[s]={date:s,del:true,t:Date.now()};changed();
+  $("status").textContent="Eintrag gelöscht.";loadDay();render();
+}
+function bump(d){let v=parseKg($("kg").value);if(isNaN(v))v=set.start||80;$("kg").value=fk(Math.max(30,v+d));updateDiff()}
+$("minus").addEventListener("click",()=>bump(-0.1));
+$("plus").addEventListener("click",()=>bump(0.1));
+$("kg").addEventListener("input",updateDiff);
+$("date").addEventListener("change",loadDay);
+$("save").addEventListener("click",saveDay);
+
+/* ---------- Einstellungen ---------- */
+function fillSet(){
+  $("sKg").value=set.start?fk(set.start):"";$("sDate").value=set.startDate||"";
+  $("mKg").value=set.mid?fk(set.mid,2):"";$("mDate").value=set.midDate||"";
+  $("gKg").value=set.goal?fk(set.goal):"";$("gDate").value=set.goalDate||"";
+}
+$("saveSet").addEventListener("click",()=>{
+  data.set={start:parseKg($("sKg").value)||0,startDate:$("sDate").value,mid:parseKg($("mKg").value)||0,midDate:$("mDate").value,goal:parseKg($("gKg").value)||0,goalDate:$("gDate").value,t:Date.now()};
+  changed();render();$("saveSet").textContent="Gespeichert";
+  setTimeout(()=>$("saveSet").textContent="Einstellungen speichern",2000);
+});
+
+/* ---------- Import / Export ---------- */
+$("doImp").addEventListener("click",()=>{
+  let ok=0,bad=0;
+  for(const ln of $("imp").value.split(/\n/)){
+    const t=ln.trim();if(!t)continue;
+    let m=t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})[\s;,\t]+([\d.,]+)/), s=null, v;
+    if(m){let y=+m[3];if(y<100)y+=2000;s=y+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0");v=parseKg(m[4])}
+    else if(m=t.match(/^(\d{4}-\d{2}-\d{2})[\s;,\t]+([\d.,]+)/)){s=m[1];v=parseKg(m[2])}
+    if(!s||isNaN(v)||v<30||v>300){bad++;continue}
+    data.entries[s]={date:s,kg:Math.round(v*10)/10,note:"",t:Date.now()};ok++;
+  }
+  if(ok){changed();$("imp").value="";render()}
+  $("impStatus").textContent=ok+" Tage übernommen"+(bad?", "+bad+" Zeilen nicht erkannt":"")+".";
+});
+$("doExp").addEventListener("click",async()=>{
+  const txt=keys().map(k=>{const [y,m,d]=k.split("-");return d+"."+m+"."+y+" "+fk(entries[k].kg)}).join("\n");
+  try{await navigator.clipboard.writeText(txt);$("impStatus").textContent=keys().length+" Werte in die Zwischenablage kopiert."}
+  catch(e){$("imp").value=txt;$("imp").select();$("impStatus").textContent="Werte stehen im Textfeld, bitte selbst kopieren."}
+});
+
+/* ---------- Daten: lokal zwischengespeichert, Abgleich mit OneDrive ---------- */
+const LS="gewicht-od-v1", CFG="gewicht-od-cfg";
+let data={entries:{},set:{...DEF}};
+try{const d=JSON.parse(localStorage.getItem(LS));if(d&&d.entries)data=d}catch(e){}
+function apply(){entries={};for(const k in data.entries){const e=data.entries[k];if(e&&!e.del)entries[k]=e}set={...DEF,...(data.set||{})}}
+function persist(){try{localStorage.setItem(LS,JSON.stringify(data))}catch(e){}}
+function putEntry(o){o.t=Date.now();data.entries[o.date]=o;changed()}
+function changed(){persist();apply();queueSync()}
+function merge(a,b){ // b gewinnt nur, wenn neuer
+  const out={entries:{...(a.entries||{})},set:a.set||{t:0}};
+  for(const k in (b.entries||{})){const x=b.entries[k],y=out.entries[k];if(!y||(x.t||0)>(y.t||0))out.entries[k]=x}
+  if(b.set&&((b.set.t||0)>(out.set.t||0)))out.set=b.set;
+  return out;
+}
+
+function setSync(txt,state){$("syncTxt").textContent=txt;$("sync").className="sync "+(state||"")}
+const DEF_CFG={clientId:"1f203803-01fc-44d0-85a7-798aa7cf51e5",tenant:""};
+function cfg(){try{return JSON.parse(localStorage.getItem(CFG))||{...DEF_CFG}}catch(e){return{...DEF_CFG}}}
+const SCOPES=["Files.ReadWrite.AppFolder"];
+const FILE="https://graph.microsoft.com/v1.0/me/drive/special/approot:/gewicht.json:/content";
+const REDIR=location.origin+location.pathname;
+$("redir").textContent=REDIR;
+let app=null, account=null;
+
+function makeApp(c){
+  return new msal.PublicClientApplication({
+    auth:{clientId:c.clientId,authority:"https://login.microsoftonline.com/"+(c.tenant||"common"),redirectUri:REDIR,postLogoutRedirectUri:REDIR},
+    cache:{cacheLocation:"localStorage",storeAuthStateInCookie:true}
+  });
+}
+function renderConn(){
+  const c=cfg();$("cId").value=c.clientId||"";$("cTen").value=c.tenant||"";
+  $("login").hidden=!!account;$("syncNow").hidden=!account;$("logout").hidden=!account;
+  if(!account)$("connBox").open=true;
+}
+async function token(){
+  try{return (await app.acquireTokenSilent({scopes:SCOPES,account})).accessToken}
+  catch(e){if(e instanceof msal.InteractionRequiredAuthError){await app.acquireTokenRedirect({scopes:SCOPES,account})}throw e}
+}
+let busy=false,again=false,tmr=null;
+function queueSync(){if(!account){setSync("Nur auf diesem Gerät gespeichert, OneDrive nicht verbunden");return}clearTimeout(tmr);tmr=setTimeout(sync,500)}
+async function sync(){
+  if(!account)return; if(busy){again=true;return} busy=true;
+  setSync("Gleiche mit OneDrive ab …","busy");
+  try{
+    const tk=await token();
+    const r=await fetch(FILE,{headers:{Authorization:"Bearer "+tk},cache:"no-store"});
+    let remote={entries:{},set:{t:0}};
+    if(r.ok)remote=await r.json();else if(r.status!==404)throw new Error("Lesen "+r.status);
+    const m=merge(remote,data);
+    if(JSON.stringify(m)!==JSON.stringify(remote)){
+      const w=await fetch(FILE,{method:"PUT",headers:{Authorization:"Bearer "+tk,"Content-Type":"application/json"},body:JSON.stringify(m)});
+      if(!w.ok)throw new Error("Schreiben "+w.status);
+    }
+    data=m;persist();apply();fillSet();render();
+    const d=new Date();setSync("Mit OneDrive abgeglichen um "+d.getHours()+":"+String(d.getMinutes()).padStart(2,"0"),"ok");
+  }catch(e){setSync("Abgleich fehlgeschlagen ("+(e.errorCode||e.message)+"), Werte sind lokal gesichert","err")}
+  busy=false; if(again){again=false;sync()}
+}
+$("login").addEventListener("click",async()=>{
+  const c={clientId:$("cId").value.trim(),tenant:$("cTen").value.trim()};
+  if(!/^[0-9a-f-]{36}$/i.test(c.clientId)){setSync("Bitte eine gültige Client‑ID eintragen","err");$("cId").focus();return}
+  try{localStorage.setItem(CFG,JSON.stringify(c))}catch(e){}
+  if(!window.msal){setSync("Anmeldebibliothek nicht geladen, Internet prüfen","err");return}
+  try{app=makeApp(c);await app.handleRedirectPromise();await app.loginRedirect({scopes:SCOPES,prompt:"select_account"})}
+  catch(e){setSync("Anmeldung fehlgeschlagen ("+(e.errorCode||e.message)+")","err")}
+});
+$("syncNow").addEventListener("click",sync);
+$("logout").addEventListener("click",()=>{if(app&&account)app.logoutRedirect({account})});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&account)sync()});
+
+/* ---------- Start ---------- */
+apply();
+$("date").value=todayISO();fillSet();loadDay();render();
+(async()=>{
+  const c=cfg();
+  if(!c.clientId||!window.msal){setSync(window.msal?"OneDrive nicht verbunden, Werte nur auf diesem Gerät":"Anmeldebibliothek nicht geladen, Werte nur auf diesem Gerät");renderConn();return}
+  try{
+    app=makeApp(c);
+    const res=await app.handleRedirectPromise();
+    account=(res&&res.account)||app.getAllAccounts()[0]||null;
+    if(account){app.setActiveAccount(account);renderConn();await sync()}
+    else{setSync("Bitte bei Microsoft anmelden");renderConn()}
+  }catch(e){setSync("Anmeldung fehlgeschlagen ("+(e.errorCode||e.message)+")","err");renderConn()}
+})();
+}
+</script>
+</body>
+</html>
